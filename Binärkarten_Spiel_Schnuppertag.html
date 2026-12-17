@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wie Computer zählen</title>
+<style>
+/*
+  VOICE: freundlich, knapp, Du-Ansprache für Kinder der Klasse 4
+  IDEA: Roboter "Bit" spielt mit den Binärkarten aus dem Unterricht (gleiche Kartenoptik)
+  PICTURE: Roboter mit 5 Brust-Lampen, die mit den Karten an- und ausgehen
+  COLOUR and TYPE: Himmelblau-Kopfband, Karten wie im Original (Rot/Blau/Grau), Gelb für Sterne; Systemschrift
+  LAYOUT: Kopfband, Roboter mit Sprechblase, Auftrag, Karten mit Lampen, Knöpfe
+*/
+:root,:root[data-theme=dark],:root[data-theme=light]{color-scheme:light}
+:root{--bg:#f4f7f6;--ink:#1f2d3a;--blue:#2980b9;--deep:#1f5f8b;--red:#e74c3c;--grey:#bdc3c7;
+  --yellow:#f6c343;--green:#1e8449;--soft:#e3eef6;
+  --cw:min(130px,calc((100vw - 70px)/5.4))}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:20px/1.45 "Trebuchet MS","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:var(--ink);cursor:pointer;border:0;border-radius:14px;min-height:48px;padding:8px 20px}
+button:focus-visible,.card:focus-visible{outline:4px solid var(--yellow);outline-offset:3px}
+h1,h2{margin:0;line-height:1.1;text-wrap:balance}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--deep);color:#fff;display:flex;align-items:center;gap:12px;padding:12px max(4vw,14px);flex-wrap:wrap}
+.top h1{font-size:clamp(26px,4vw,38px);flex:1}
+.top button{background:rgba(255,255,255,.16);color:#fff;font-size:17px}
+</style>
+<header class="top">
+  <h1>Wie Computer zählen</h1>
+  <button id="home" type="button">Start</button>
+  <button id="snd" type="button" aria-pressed="true">Ton: an</button>
+</header>
+
+<style>
+.stage{max-width:1000px;margin:0 auto;padding:18px max(3vw,12px) 40px}
+.bot{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.bot svg{width:clamp(90px,14vw,130px);flex:none}
+.bot.happy svg{animation:hop .5s ease 2}
+@keyframes hop{50%{transform:translateY(-12px)}}
+.bubble{background:#fff;border:3px solid var(--blue);border-radius:20px;padding:12px 18px;position:relative;flex:1;font-size:clamp(18px,2.3vw,22px)}
+.bubble::before{content:"";position:absolute;left:-14px;top:50%;margin-top:-10px;border:10px solid transparent;border-right-color:var(--blue);border-left:0;width:0}
+.task{background:#fff;border-radius:20px;padding:16px 20px;box-shadow:0 4px 14px rgba(31,95,139,.12);margin-bottom:16px}
+.task h2{font-size:clamp(22px,3vw,28px);color:var(--deep);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.task p{margin:8px 0}
+.goal{font-size:clamp(56px,10vw,90px);font-weight:700;color:var(--red);line-height:1;margin:6px 0}
+.pips{display:flex;gap:6px;margin-left:auto}
+.pip{width:18px;height:18px;border-radius:50%;border:3px solid var(--blue);background:#fff}
+.pip.on{background:var(--yellow);border-color:#c99a12}
+.count{font-size:26px;font-weight:700}
+.count b{color:var(--red);font-size:40px}
+</style>
+<main class="stage">
+  <div class="bot" id="bot">
+    <svg viewBox="0 0 120 150" aria-hidden="true">
+      <line x1="60" y1="8" x2="60" y2="26" stroke="#1f5f8b" stroke-width="4"/>
+      <circle cx="60" cy="8" r="7" fill="#f6c343"/>
+      <rect x="22" y="24" width="76" height="50" rx="14" fill="#2980b9"/>
+      <rect x="30" y="32" width="60" height="34" rx="10" fill="#e3eef6"/>
+      <circle cx="47" cy="47" r="6" fill="#1f2d3a"/><circle cx="73" cy="47" r="6" fill="#1f2d3a"/>
+      <path id="mouth" d="M48 58 Q60 64 72 58" stroke="#1f2d3a" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <rect x="14" y="80" width="92" height="56" rx="14" fill="#2980b9"/>
+      <rect x="20" y="96" width="80" height="24" rx="8" fill="#1f5f8b"/>
+      <g id="chest"></g>
+      <rect x="4" y="86" width="10" height="34" rx="5" fill="#1f5f8b"/><rect x="106" y="86" width="10" height="34" rx="5" fill="#1f5f8b"/>
+    </svg>
+    <div class="bubble" id="say" aria-live="polite"></div>
+  </div>
+
+  <section class="task" id="task"></section>
+
+<style>
+.cards{display:flex;justify-content:center;gap:calc(var(--cw)*.12);perspective:1000px;margin:6px 0 18px}
+.slot{width:var(--cw);display:flex;flex-direction:column;align-items:center;gap:8px}
+.want{font-size:calc(var(--cw)*.36);font-weight:700;width:100%;text-align:center;border-radius:12px;background:var(--soft);color:var(--deep);border:3px dashed var(--blue);line-height:1.3}
+.want.ok{background:#d9f2e3;border:3px solid var(--green);color:var(--green)}
+.want.ok::after{content:" ✓";font-size:.6em}
+.card{width:var(--cw);height:calc(var(--cw)*1.43);cursor:pointer;position:relative;transform-style:preserve-3d;transition:transform .5s ease}
+.card.is-flipped{transform:rotateY(180deg)}
+.locked .card{cursor:default}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:15px;box-shadow:0 8px 16px rgba(0,0,0,.2)}
+.front{background:#fff;border:3px solid var(--blue);display:flex;align-items:center;justify-content:center}
+.back{transform:rotateY(180deg);background-color:var(--grey);border:3px solid #95a5a6;
+  background-image:repeating-linear-gradient(45deg,transparent,transparent 10px,#b0b7bb 10px,#b0b7bb 20px)}
+.dots{display:grid;gap:calc(var(--cw)*.075)}
+.dot{width:calc(var(--cw)*.14);height:calc(var(--cw)*.14);background:var(--red);border-radius:50%;box-shadow:inset 0 -2px 4px rgba(0,0,0,.3)}
+.bit{display:flex;align-items:center;gap:8px;font-size:calc(var(--cw)*.3);font-weight:700}
+.lamp{width:calc(var(--cw)*.2);height:calc(var(--cw)*.2);border-radius:50%;background:#cfd6db;border:2px solid #95a5a6}
+.bit.on .lamp{background:#ffd43b;border-color:#c99a12;box-shadow:0 0 14px #ffd43b}
+.codeLabel{text-align:center;font-size:17px;color:#55606b;margin:-10px 0 14px}
+</style>
+  <div class="cards" id="cards"></div>
+  <p class="codeLabel" id="codeLabel">Lampe an = 1 · Lampe aus = 0</p>
+
+<style>
+.act{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{background:var(--blue);color:#fff;font-weight:700;font-size:22px;padding:10px 26px;box-shadow:0 4px 0 var(--deep)}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--deep)}
+.btn.alt{background:#fff;color:var(--deep);border:3px solid var(--blue);box-shadow:none}
+.btn.go{background:var(--green);box-shadow:0 4px 0 #145a32}
+.btn:disabled{opacity:.35;cursor:default}
+.lvl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%}
+@media(max-width:560px){.lvl{grid-template-columns:minmax(0,1fr)}}
+.lvl b{display:block;font-size:20px;line-height:1.2;overflow-wrap:anywhere}
+.lvl button{background:#fff;border:3px solid var(--blue);color:var(--ink);text-align:left;padding:12px 16px;display:flex;gap:12px;align-items:center}
+.lvl .n{flex:none;width:46px;height:46px;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;display:grid;place-items:center;font-size:24px}
+.lvl small{display:block;font-size:16px;line-height:1.3;color:#55606b;margin-top:2px}
+.lvl .done{border-color:var(--green)}
+.lvl .done .n{background:var(--green)}
+.opts{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.opts .btn{font-size:34px;min-width:110px}
+.word{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.lt{width:74px;text-align:center;border-radius:12px;background:var(--soft);border:3px solid transparent;padding:4px 0}
+.lt b{display:block;font-size:36px;line-height:1.1}
+.lt span{font-size:14px;letter-spacing:1px;color:#55606b}
+.lt.cur{border-color:var(--red)}
+.lt.ok{background:#d9f2e3}
+.alpha{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin-top:16px}
+.alpha button{background:#fff;color:var(--ink);border:3px solid var(--blue);padding:4px 0;display:flex;flex-direction:column;align-items:center;line-height:1.1;min-height:64px}
+.alpha b{font-size:26px}
+.alpha small{font-size:15px;color:#55606b}
+.alpha button:disabled{opacity:.3}
+.cert{text-align:center;border:6px double var(--yellow);border-radius:20px;padding:20px}
+.cert h2{justify-content:center;font-size:clamp(30px,5vw,46px)}
+.stars{display:flex;justify-content:center;gap:10px;margin:10px 0}
+.stars svg{width:clamp(56px,9vw,80px)}
+.reset{background:none;color:#55606b;text-decoration:underline;font-size:16px;min-height:44px;margin-top:20px}
+.conf{position:fixed;top:-20px;width:12px;height:18px;border-radius:3px;pointer-events:none;animation:fall 1.6s ease-in forwards;z-index:9}
+@keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:.6}}
+@media(max-width:600px){body{font-size:18px}.bubble::before{display:none}.btn{font-size:19px}}
+</style>
+  <div class="act" id="act"></div>
+  <div id="extra"></div>
+</main>
+
+<style>
+.bit{border:3px solid transparent;border-radius:14px;padding:4px 10px}
+.nolamps .bit{display:none}
+.alpha{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}
+.alpha small{letter-spacing:1px}
+.wlabel{font-size:17px;color:#55606b;align-self:center;margin-right:4px}
+.ans{display:flex;align-items:center;gap:10px;font-weight:700;font-size:24px}
+.ans input{width:110px;color:var(--ink);background:#fff;font:inherit;font-size:34px;text-align:center;padding:4px;border:3px solid var(--blue);border-radius:12px;min-height:56px}
+.ans input:focus-visible{outline:4px solid var(--yellow)}
+</style>
+<style>
+/* ===== Level 4: Gefängnisausbruch ===== */
+.esc{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:10px}
+@media(max-width:760px){.esc{grid-template-columns:minmax(0,1fr)}}
+.scene{width:100%;height:auto;border-radius:16px;display:block}
+#beam{animation:sweep 7s ease-in-out infinite alternate}
+@keyframes sweep{to{transform:translateX(300px)}}
+.leaf{transform-box:view-box;transition:transform 1s ease}
+#door.open .leaf{transform:scaleX(.1)}
+#door.open .leaf.up{transform:translateY(-125px)}
+.sceneWrap{transition:opacity .4s}.sceneWrap.fade{opacity:0}
+#tcard{transition:opacity .6s}#tcard.gone{opacity:0}
+#walker.away{opacity:0}
+.lg{transform-box:fill-box;transform-origin:50% 0}
+#walker.walking .l1{animation:leg .35s ease-in-out infinite alternate}
+#walker.walking .l2{animation:leg .35s ease-in-out infinite alternate-reverse}
+@keyframes leg{from{transform:rotate(22deg)}to{transform:rotate(-22deg)}}
+#walker.walking .wb{animation:bob .35s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-3px)}}
+#walker.hop .wb{animation:hop2 .45s ease-in-out infinite alternate}
+@keyframes hop2{to{transform:translateY(-18px)}}
+#guard .ex{opacity:0}.scene.alarm #guard .ex{opacity:1}.scene.alarm #guard .zz{opacity:0}
+#beamT{transform-box:view-box;transform-origin:60px 100px;animation:sweepT 6s ease-in-out infinite alternate}
+@keyframes sweepT{to{transform:rotate(-30deg)}}
+.scene.alarm #alarmOv{animation:alarm .9s ease}
+.scene.alarm #beam,.scene.alarm #beamT{fill:#ff6b6b;opacity:.35}
+@keyframes alarm{30%{opacity:.35}100%{opacity:0}}
+.rooms{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.room{font-size:15px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--deep)}
+.room.now{background:var(--yellow);color:var(--ink)}
+.room.ok{background:#d9f2e3;color:var(--green)}
+.room.ok::before{content:"✓ "}
+.sus{display:flex;align-items:center;gap:6px;font-size:16px;color:#55606b;margin-top:8px;flex-wrap:wrap}
+.sus i{width:26px;height:10px;border-radius:5px;background:#dfe6ec;display:inline-block}
+.sus i.on{background:var(--red)}
+.panel{background:var(--soft);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.lockdisp{display:flex;gap:8px;justify-content:center}
+.lockdisp button{width:72px;min-height:58px;border-radius:10px;background:#1f2d3a;color:#7cfc9a;font:700 32px/1 "Courier New",monospace;border:3px solid #1f2d3a;padding:0}
+.lockdisp button.sel{border-color:var(--yellow)}
+.keypad{display:grid;grid-template-columns:repeat(3,64px);gap:8px}
+.keypad button{background:#fff;border:3px solid var(--blue);font-size:24px;font-weight:700;min-height:52px;padding:0}
+.keypad .ok{background:var(--green);border-color:var(--green);color:#fff;font-size:17px}
+.note{background:#fffbe6;color:var(--ink);border:2px solid #e8d48a;border-radius:4px;padding:8px 18px;transform:rotate(-2deg);box-shadow:0 3px 8px rgba(0,0,0,.15);font-family:"Comic Sans MS","Segoe Print",cursive;font-size:22px;text-align:center;line-height:1.2}
+.note b{font-size:34px;color:var(--red)}
+.note small{font-size:15px}
+.switches{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.sw{width:54px;min-height:96px;border-radius:12px;background:#3d4a5c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 0}
+.sw i{width:26px;height:42px;border-radius:13px;background:#9aa5ad;position:relative;display:block}
+.sw i::after{content:"";position:absolute;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;bottom:3px;transition:bottom .2s}
+.sw.on i{background:#ffd43b}.sw.on i::after{bottom:19px}
+.sw b{font-size:20px}
+.nights{display:grid;gap:8px;width:100%}
+.night{background:#1f2d3a;color:#fff;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;font-weight:700}
+.night .l{display:flex;gap:6px}
+.night .l i{width:20px;height:20px;border-radius:50%;background:#4b5563;display:block}
+.night .l i.on{background:#ffd43b;box-shadow:0 0 8px #ffd43b}
+.night:disabled{opacity:.35}
+.sigs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.sigs button{background:#fff;border:3px solid var(--blue);font-size:17px;font-weight:700;min-height:44px;padding:4px 12px}
+.sigs button.sel{background:var(--blue);color:#fff}
+.cards.mini{--cw:min(84px,calc((100vw - 70px)/5.4))}
+</style>
+<script>
+{
+/* ===== Grunddaten ===== */
+const V = [16, 8, 4, 2, 1];            // Punkte auf den Karten (links → rechts)
+const COLS = [4, 2, 2, 2, 1];          // Spalten im Punkte-Gitter (wie im Original)
+const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const WORDS = ["INFO", "CODE", "MAUS", "BYTE", "PIXEL"];
+const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2l3 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.6 5.6 21.2l1.6-7.1L1.8 9.3 9 8.6z" fill="#f6c343" stroke="#c99a12" stroke-width="1.2"/></svg>';
+
+let bits = [1, 1, 1, 1, 1];  // Karten: 1 = offen, 0 = umgedreht
+let showLamps = true;        // Lampen zeigen den Code der Karten (in Level 3 verdeckt: dort bilden die Kinder den Code selbst)
+let locked = false;
+let mode = "start", tasks = [], round = 0, hint = 0, target = 0, sound = true;
+let word = "";
+const done = {1: false, 2: false, 3: false, 4: false};
+
+const $ = id => document.getElementById(id);
+const sum = () => bits.reduce((s, b, i) => s + b * V[i], 0);
+const code = n => V.map(v => (n & v) ? 1 : 0);
+const codeStr = n => code(n).join("");
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+
+/* ===== Karten und Lampen aufbauen ===== */
+const cardsEl = $("cards");
+cardsEl.innerHTML = V.map((v, i) => `
+  <div class="slot">
+    <div class="want" id="w${i}" hidden></div>
+    <div class="card" id="c${i}" role="button" tabindex="0" aria-label="Karte mit ${v} Punkten">
+      <div class="face front"><div class="dots" style="grid-template-columns:repeat(${COLS[i]},auto)">${'<i class="dot"></i>'.repeat(v)}</div></div>
+      <div class="face back"></div>
+    </div>
+    <div class="bit" id="b${i}"><i class="lamp"></i><span>1</span></div>
+  </div>`).join("");
+$("chest").innerHTML = V.map((v, i) => `<circle id="l${i}" cx="${32 + i * 14}" cy="108" r="5"/>`).join("");
+
+V.forEach((v, i) => {
+  const flip = () => { if (locked) return; bits[i] ^= 1; draw(); changed(); };
+  $("c" + i).addEventListener("click", flip);
+  $("c" + i).addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+});
+
+function draw() {
+  bits.forEach((b, i) => {
+    $("c" + i).classList.toggle("is-flipped", !b);
+    $("c" + i).setAttribute("aria-pressed", b ? "true" : "false");
+    const el = $("b" + i), on = showLamps && b;
+    el.classList.toggle("on", !!on);
+    el.classList.toggle("q", !showLamps);
+    el.querySelector("span").textContent = showLamps ? b : "?";
+    $("l" + i).setAttribute("fill", on ? "#ffd43b" : "#9aa5ad");  // an = gelb, aus = grau
+  });
+  cardsEl.classList.toggle("locked", locked);
+  cardsEl.classList.toggle("nolamps", !showLamps);
+  cardsEl.classList.toggle("mini", mode === "l4");  // Level 3: keine Lampen, den Code bilden die Kinder selbst
+  $("codeLabel").textContent = mode === "l4" ? "Deine Binärkarten helfen dir beim Rechnen: offene Karte = 1, umgedrehte Karte = 0." : showLamps ? "Lampe an = 1 · Lampe aus = 0" : "Den Code findest du jetzt selbst heraus: offene Karte = 1, umgedrehte Karte = 0.";
+  const cnt = $("cnt"); if (cnt) cnt.textContent = sum();
+}
+const setBits = arr => { bits = arr.slice(); draw(); };
+
+/* ===== Sprechblase, Ton, Konfetti ===== */
+function say(t, happy) {
+  $("say").textContent = t;
+  const b = $("bot"); b.classList.remove("happy"); void b.offsetWidth; if (happy) b.classList.add("happy");
+  $("mouth").setAttribute("d", happy ? "M44 55 Q60 70 76 55" : "M48 58 Q60 64 72 58");
+}
+let ac = null;
+function tone(ok) {
+  if (!sound) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    (ok ? [523, 659, 784] : [220, 180]).forEach((f, k) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = f; o.type = "triangle"; o.connect(g); g.connect(ac.destination);
+      const t0 = ac.currentTime + k * 0.12;
+      g.gain.setValueAtTime(0.18, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.25);
+      o.start(t0); o.stop(t0 + 0.26);
+    });
+  } catch (e) { /* kein Ton möglich – egal */ }
+}
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const cols = ["#e74c3c", "#2980b9", "#f6c343", "#1e8449"];
+  for (let k = 0; k < 36; k++) {
+    const s = document.createElement("i");
+    s.className = "conf"; s.style.left = Math.random() * 100 + "vw";
+    s.style.background = cols[k % 4]; s.style.animationDelay = Math.random() * 0.4 + "s";
+    document.body.appendChild(s); setTimeout(() => s.remove(), 2200);
+  }
+}
+
+/* ===== Hilfsanzeigen ===== */
+const pips = (n, k) => `<span class="pips" aria-label="Aufgabe ${Math.min(k + 1, n)} von ${n}">${Array.from({length: n}, (_, j) => `<i class="pip${j < k ? " on" : ""}"></i>`).join("")}</span>`;
+function showWant(n) {
+  code(n).forEach((d, i) => { const w = $("w" + i); w.hidden = n < 0; w.textContent = d; });
+  markWant(n);
+}
+function markWant(n) {
+  if (n < 0) return true;
+  let all = true;
+  code(n).forEach((d, i) => { const ok = d === bits[i]; $("w" + i).classList.toggle("ok", ok); if (!ok) all = false; });
+  return all;
+}
+const HINTS = {
+  l1:  ["Schau zuerst auf die große Karte links. Passt sie noch? Wenn sie zu viele Punkte hat, bleibt sie umgedreht.",
+        "Nimm immer die größte Karte, die noch passt. Rechne dann: Wie viele Punkte fehlen noch?"],
+  l2:  ["Geh den Code von links nach rechts durch. Die erste Ziffer gehört zur Karte mit 16 Punkten, die letzte zur Karte mit 1 Punkt.",
+        "Zähl die Punkte auf jeder offenen Karte. Rechne dann alles zusammen, zum Beispiel 8 + 2 = 10."],
+  bin: ["Geh den Code von links nach rechts durch: Bei einer 1 liegt die Karte offen, bei einer 0 umgedreht. Zähl dann alle Punkte.",
+        "Such deine Zahl in der Tabelle. Der Buchstabe darüber ist die Lösung."]
+};
+function giveHint(key) { say(HINTS[key][Math.min(hint, 1)]); hint++; }
+
+/* ===== Startbildschirm: freies Ausprobieren ===== */
+function showStart() {
+  runId++;
+  if (typeof showTimer !== "undefined" && showTimer) clearInterval(showTimer);
+  mode = "start"; locked = false; showLamps = true; showWant(-1); setBits([1, 1, 1, 1, 1]);
+  say("Hallo, ich bin Bit! Computer kennen nur zwei Zeichen: die 1 und die 0. Mit diesen Karten zeige ich dir, wie ich damit zähle.");
+  $("task").innerHTML = `<h2>Probier es aus!</h2>
+    <p>Tippe auf die Karten. Eine <b>offene</b> Karte ist eine <b>1</b>. Eine <b>umgedrehte</b> Karte ist eine <b>0</b>.</p>
+    <p class="count">Du siehst <b id="cnt">${sum()}</b> Punkte.</p>
+    <p>Wie viele Punkte hat die nächste Karte? Was fällt dir auf?</p>`;
+  $("act").innerHTML = `<div class="lvl">
+    ${[["Zahlen zeigen", "Lege die richtige Zahl."], ["Code knacken", "Übersetze den Code in eine Zahl."], ["Geheimbotschaft", "Entschlüssle ein geheimes Wort."], ["Gefängnisausbruch", "Hilf Bit beim Ausbrechen!"]]
+      .map((l, k) => `<button type="button" data-l="${k + 1}" class="${done[k + 1] ? "done" : ""}"><span class="n">${done[k + 1] ? "✓" : k + 1}</span><span><b>Level ${k + 1}: ${l[0]}</b><small>${l[1]}</small></span></button>`).join("")}
+  </div>`;
+  $("act").querySelectorAll("[data-l]").forEach(b => b.onclick = () => startLevel(+b.dataset.l));
+  $("extra").innerHTML = "";
+}
+
+/* ===== Level starten ===== */
+function startLevel(n) {
+  runId++;
+  mode = "l" + n; round = 0; $("extra").innerHTML = "";
+  if (n === 1) tasks = [[2, 4, 8, 16], [3, 5, 6, 9, 10, 12], [7, 11, 13, 14], [17, 18, 20, 24, 19, 21, 22, 25, 26, 28], [15, 23, 27, 29, 30, 31]].map(pick);
+  if (n === 2) tasks = [[5, 6, 9, 10, 12], [3, 7, 11, 13, 14], [17, 18, 20, 24], [19, 21, 22, 25, 26, 28, 23, 27, 29, 30]].map(pick);
+  if (n === 3) {
+    word = pick(WORDS);
+    tasks = [...word].map(ch => ABC.indexOf(ch) + 1);
+  }
+  if (n === 4) { tasks = makeL4(); sus = 0; }
+  next();
+}
+function next() {
+  hint = 0; locked = false; target = tasks[round]; bits = [0, 0, 0, 0, 0];
+  if (mode === "l1") roundL1(); else if (mode === "l2") roundL2(); else if (mode === "l3") roundL3(); else roundL4();
+}
+
+/* ----- Level 1: Zahl mit Punktekarten zeigen ----- */
+function roundL1() {
+  showLamps = true; showWant(-1); draw();
+  say(round === 0 ? "Alle Karten liegen umgedreht. Dreh genau die Karten um, die zusammen die Zahl ergeben. Meine Lampen zeigen dir, wie ich sie speichere." : "Super! Hier kommt die nächste Zahl.");
+  $("task").innerHTML = `<h2>Level 1: Zahlen zeigen ${pips(tasks.length, round)}</h2>
+    <p>Zeige mit den Karten genau so viele Punkte:</p><div class="goal">${target}</div>
+    <p class="count" id="sumBox" hidden>Offen sind gerade <b id="cnt">0</b> Punkte.</p>`;
+  $("act").innerHTML = `<button class="btn go" id="chk" type="button">Prüfen</button><button class="btn alt" id="tip" type="button">Tipp</button>
+    <button class="btn alt" id="sumBtn" type="button" aria-pressed="false">Punkte zählen lassen</button>`;
+  // Hilfe: aktuelle Summe der offenen Punkte ein- und ausblenden (startet jede Runde verdeckt)
+  $("sumBtn").onclick = () => {
+    const box = $("sumBox"), show = box.hidden;
+    box.hidden = !show; $("cnt").textContent = sum();
+    $("sumBtn").textContent = show ? "Punkte verstecken" : "Punkte zählen lassen";
+    $("sumBtn").setAttribute("aria-pressed", show);
+  };
+  $("chk").onclick = () => {
+    const s = sum();
+    if (s === target) return win(`Richtig, ${target} Punkte! Schau auf meine Lampen: So speichere ich die ${target}: ${codeStr(target)}`);
+    tone(false);
+    say(s > target ? `Du zeigst ${s} Punkte. Das sind zu viele. Gesucht sind ${target}.`
+                   : `Du zeigst ${s} Punkte. Das sind noch zu wenige. Gesucht sind ${target}.`);
+  };
+  $("tip").onclick = () => giveHint("l1");
+}
+
+/* ----- Level 2: Code in Zahl übersetzen ----- */
+function roundL2() {
+  showLamps = false; showWant(-1); draw();   // keine Anzeige, ob die Karten passen: die Kinder vergleichen selbst
+  say(round === 0 ? "Ich schicke dir Zahlen im Computer-Code. Stell die Karten nach dem Code ein, zähl die Punkte und schreib die Zahl auf." : "Super! Hier kommt der nächste Code.");
+  $("task").innerHTML = `<h2>Level 2: Code knacken ${pips(tasks.length, round)}</h2>
+    <p>Welche Zahl versteckt sich hinter diesem Code?</p>
+    <div class="goal" style="letter-spacing:6px">${codeStr(target)}</div>
+    <p>Eine 1 heißt: Karte offen. Eine 0 heißt: Karte umgedreht.</p>`;
+  $("act").innerHTML = `<label class="ans">Zahl: <input id="ans" type="number" inputmode="numeric" min="0" max="31" autocomplete="off"></label>
+    <button class="btn go" id="chk" type="button">Prüfen</button><button class="btn alt" id="tip" type="button">Tipp</button>`;
+  $("tip").onclick = () => giveHint("l2");
+  const check = () => {
+    const raw = $("ans").value.trim();
+    if (raw === "") return say("Schreib zuerst eine Zahl in das Kästchen.");
+    const x = +raw;
+    if (x === target) return win(`Genau! Der Code ${codeStr(target)} bedeutet ${target}.`);
+    tone(false); $("ans").select();
+    const ones = code(target).reduce((a, c) => a + c, 0);
+    say(x === ones ? "Du hast die offenen Karten gezählt. Zähl aber die Punkte auf den Karten zusammen!"
+                   : `${x} stimmt noch nicht. Prüfe zwei Dinge: Liegen deine Karten genau wie der Code? Und hast du alle Punkte richtig gezählt?`);
+  };
+  $("chk").onclick = check;
+  $("ans").addEventListener("keydown", e => { if (e.key === "Enter") check(); });
+}
+
+/* ----- Level 3: Geheimbotschaft – jeder Buchstabe steht als Binärcode da ----- */
+function slotsHTML() {
+  return `<div class="word"><span class="wlabel">Botschaft:</span>${tasks.map((n, k) =>
+    `<div class="lt${k < round ? " ok" : ""}${k === round ? " cur" : ""}"><b>${k < round ? word[k] : "?"}</b><span>${codeStr(n)}</span></div>`).join("")}</div>`;
+}
+// Tabelle: Buchstabe mit zugehöriger Zahl (1 = A, 2 = B, …) – die Kinder tippen den Buchstaben an
+function alphaHTML() {
+  return `<p style="margin:0;font-weight:700">Tabelle: Buchstabe und Zahl</p>
+    <div class="alpha" style="margin-top:8px">${[...ABC].map((ch, k) =>
+    `<button type="button" data-k="${k + 1}"><b>${ch}</b><small>${k + 1}</small></button>`).join("")}</div>`;
+}
+function roundL3() {
+  showLamps = false; showWant(-1); draw();
+  say(round === 0 ? "Ich habe dir ein geheimes Wort geschickt. Jeder Buchstabe steht als Computer-Code da. Knackst du es?" : "Klasse! Weiter mit dem nächsten Buchstaben.");
+  $("task").innerHTML = `<h2>Level 3: Geheimbotschaft ${pips(tasks.length, round)}</h2>
+    <div id="slots">${slotsHTML()}</div>
+    <p>Stell die Karten nach dem Code <b style="font-size:28px;letter-spacing:3px">${codeStr(target)}</b> ein und zähl die Punkte. Such die Zahl in der Tabelle und tippe den Buchstaben an.</p>`;
+  // Tabelle direkt unter den Karten, Tipp-Knopf darunter
+  $("act").innerHTML = `<div style="width:100%">${alphaHTML()}</div><button class="btn alt" id="tip" type="button">Tipp</button>`;
+  $("tip").onclick = () => giveHint("bin");
+  $("act").querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
+    if (locked) return;
+    const k = +b.dataset.k;
+    if (k === target) return win(`Richtig! ${codeStr(target)} ist die ${target}, und das ist der Buchstabe ${ABC[k - 1]}.`, true);
+    tone(false);
+    say(`${ABC[k - 1]} ist die ${k}. Prüfe: Liegen deine Karten genau wie der Code ${codeStr(target)}? Und hast du richtig gezählt?`);
+  });
+}
+/* ===== Karten wurden umgedreht ===== */
+function changed() {
+}
+
+/* ===== Richtig gelöst ===== */
+function win(text, auto) {
+  locked = true; draw(); tone(true); say(text, true);
+  round++;
+  const lv = +mode[1];
+  const h = $("task").querySelector(".pips"); if (h) h.outerHTML = pips(tasks.length, round);
+  const last = round >= tasks.length;
+  if (lv === 3) {
+    const sl = $("slots"); if (sl) sl.innerHTML = slotsHTML();
+    if (last) { confetti(); say(`Geknackt! Die Geheimbotschaft heißt: ${word}`, true); }
+  } else confetti();
+  if (auto && !last) { setTimeout(next, 2200); return; }
+  $("act").innerHTML = `<button class="btn go" id="nx" type="button">${last ? "Level geschafft!" : "Weiter"}</button>`;
+  $("nx").onclick = () => last ? levelDone(lv) : next();
+  $("nx").focus();
+}
+
+/* ===== Level fertig, Urkunde ===== */
+function levelDone(lv) {
+  done[lv] = true; showWant(-1); $("extra").innerHTML = "";
+  showLamps = true; draw();
+  if (done[1] && done[2] && done[3] && done[4]) return certificate();
+  say(`Level ${lv} geschafft! Du zählst schon fast so gut wie ich.`, true);
+  const nxt = [1, 2, 3, 4].find(k => !done[k]);
+  $("task").innerHTML = `<h2>Level ${lv} geschafft!</h2><div class="stars">${STAR}</div>`;
+  $("act").innerHTML = `<button class="btn go" id="nl" type="button">Weiter mit Level ${nxt}</button><button class="btn alt" id="bk" type="button">Zum Start</button>`;
+  $("nl").onclick = () => startLevel(nxt); $("bk").onclick = showStart;
+}
+function certificate() {
+  mode = "end"; locked = true; showLamps = true; setBits([1, 1, 1, 1, 1]); confetti();
+  say("Wow! Du hast alle vier Level geschafft und mich aus dem Gefängnis befreit. Jetzt kannst du zählen wie ein Computer!", true);
+  $("task").innerHTML = `<div class="cert"><h2>Urkunde</h2><div class="stars">${STAR.repeat(4)}</div>
+    <p style="font-size:26px"><b>Du bist jetzt Binär-Profi!</b></p>
+    <p>Du kannst Zahlen in den Computer-Code mit 0 und 1 übersetzen – und wieder zurück.<br>Mit nur fünf Karten kannst du alle Zahlen von 0 bis 31 zeigen.</p>
+    <p style="font-size:16px;color:#55606b">${new Date().toLocaleDateString("de-DE")}</p></div>`;
+  $("act").innerHTML = `<button class="btn go" id="ng" type="button">Nächste Gruppe</button>`;
+  $("ng").onclick = () => { done[1] = done[2] = done[3] = done[4] = false; showStart(); };
+}
+
+/* ----- Level 4: Gefängnisausbruch – kleiner Escape Room mit vier Räumen ----- */
+const ROOMS = [
+  {key: "zelle", room: "Zelle", door: "Zellentür"},
+  {key: "gang",  room: "Gang",  door: "Gangtür"},
+  {key: "hof",   room: "Hof",   door: "Hoftor"},
+  {key: "tor",   room: "Haupttor", door: "Haupttor"}
+];
+// Kulissen: Boden-Höhe, Standplatz von Bit, Mitte der Tür, Titel
+const SC = {
+  zelle: {floorY: 250, standX: 150, doorX: 565, title: "Raum 1: Die Zelle"},
+  gang:  {floorY: 248, standX: 90,  doorX: 572, title: "Raum 2: Der Gang"},
+  hof:   {floorY: 250, standX: 80,  doorX: 570, title: "Raum 3: Der Hof"},
+  tor:   {floorY: 268, standX: 140, doorX: 440, title: "Raum 4: Das Haupttor"},
+  frei:  {floorY: 252, standX: 330, doorX: 0,   title: "Frei!"}
+};
+const DAYS = ["Montag", "Dienstag", "Mittwoch"];
+let sus = 0, fields = [""], sel = 0, sw = [0, 0, 0, 0, 0], sig = 0, showTimer = null, runId = 0, wx = 0;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const bitsVal = a => a.reduce((s, b, i) => s + b * V[i], 0);
+const reverse = n => parseInt([...codeStr(n)].reverse().join(""), 2);
+Object.assign(HINTS, {
+  zelle: ["Die Lampen im Fenster stehen in derselben Reihenfolge wie deine Karten. Leuchtende Lampe = Karte offen, dunkle Lampe = Karte umgedreht.",
+          "Zähl jetzt die Punkte auf den offenen Karten zusammen. Das ist der Code fürs Schloss."],
+  gang:  ["Lege die Zahl vom Zettel zuerst mit deinen Karten. Nimm immer die größte Karte, die noch passt.",
+          "Offene Karte = Schalter hoch (1). Umgedrehte Karte = Schalter runter (0)."],
+  hof:   ["Übersetze jede Nacht in eine Zahl: Leuchtende Lampe = 1, dunkle Lampe = 0. Lege sie mit deinen Karten.",
+          "Oder andersherum: Lege die Zahl vom Zettel mit den Karten. Welche Nacht sieht genauso aus?"],
+  tor:   ["Tippe auf Signal 1 und übersetze die Lampen über dem Tor in eine Zahl. Tippe sie ins erste Rad. Dann Signal 2 und Signal 3.",
+          "Tippe auf ein Rad, um es auszuwählen. Mit ⌫ löschst du eine Ziffer."]
+});
+
+// Aufgaben für die vier Türen zufällig zusammenstellen
+function makeL4() {
+  const hofN = pick([6, 11, 13, 19, 22, 25, 26, 28]);               // keine Zahlen, die rückwärts gleich aussehen
+  const rv = reverse(hofN);                                           // falsche Spur 1: Lampen falsch herum gelesen
+  let fl = 0; for (const v of shuffle(V)) { const x = hofN ^ v; if (x > 0 && x !== rv) { fl = x; break; } }  // falsche Spur 2: eine Lampe anders
+  return [
+    {key: "zelle", n: pick([9, 10, 12, 17, 18, 20, 24])},
+    {key: "gang",  n: pick([11, 13, 19, 21, 25, 26])},
+    {key: "hof",   n: hofN, nights: shuffle([hofN, rv, fl])},
+    {key: "tor",   ns: shuffle([pick([3, 5, 6, 7, 9]), pick([11, 12, 13, 14, 18]), pick([20, 22, 23, 25, 27, 29])])}
+  ];
+}
+
+/* ===== Kulissen (SVG) ===== */
+const DEFS = `<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1730"/><stop offset="1" stop-color="#2a4675"/></linearGradient>
+  <linearGradient id="dawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fa8dc"/><stop offset=".7" stop-color="#ffd59e"/></linearGradient>
+  <radialGradient id="glow"><stop offset="0" stop-color="#ffe066" stop-opacity=".9"/><stop offset="1" stop-color="#ffe066" stop-opacity="0"/></radialGradient>
+  <pattern id="brick" width="40" height="20" patternUnits="userSpaceOnUse"><rect width="40" height="20" fill="#6b7380"/><path d="M0 0H40M0 10H40M20 0V10M0 10V20M40 10V20" stroke="#59606b" stroke-width="2"/></pattern>
+  <pattern id="stone" width="48" height="28" patternUnits="userSpaceOnUse"><rect width="48" height="28" fill="#50555f"/><path d="M0 0H48M0 14H48M24 0V14M0 14V28M48 14V28" stroke="#43474f" stroke-width="3"/></pattern>
+  <pattern id="plank" width="34" height="20" patternUnits="userSpaceOnUse"><rect width="34" height="20" fill="#8b6b47"/><path d="M0 0V20" stroke="#6f5235" stroke-width="3"/></pattern>
+  <pattern id="castle" width="44" height="26" patternUnits="userSpaceOnUse"><rect width="44" height="26" fill="#8a8070"/><path d="M0 0H44M0 13H44M22 0V13M0 13V26M44 13V26" stroke="#766d5f" stroke-width="2"/></pattern>
+  <clipPath id="arch"><path d="M380 268V205A60 60 0 0 1 500 205V268Z"/></clipPath>
+</defs>`;
+const stars = pts => pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="#fff" opacity=".85"/>`).join("");
+const lampsSVG = (xs, y, r) => xs.map((x, i) => `<circle id="gl${i}" cx="${x}" cy="${y}" r="${r * 2.6}" fill="url(#glow)" opacity="0"/><circle id="sl${i}" cx="${x}" cy="${y}" r="${r}" fill="#4b5563" stroke="#1f2933" stroke-width="3"/>`).join("");
+const sign = (x, y, t) => `<rect x="${x - 52}" y="${y - 17}" width="104" height="26" rx="6" fill="#f6c343" stroke="#c99a12" stroke-width="2"/><text x="${x}" y="${y + 2}" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2d3a">${t}</text>`;
+const guardSVG = (x, y) => `<g id="guard" transform="translate(${x} ${y})">
+  <rect x="-15" y="-18" width="30" height="18" rx="3" fill="#5a3e22"/><rect x="-12" y="-50" width="24" height="34" rx="6" fill="#2c3e66"/>
+  <circle cx="0" cy="-60" r="11" fill="#f1c27d"/><rect x="-13" y="-75" width="26" height="9" rx="3" fill="#1b2433"/>
+  <path d="M-6 -60h4M3 -60h4" stroke="#1f2d3a" stroke-width="2"/>
+  <text class="zz" x="14" y="-74" font-size="16" font-weight="700" fill="#fff">Zzz</text>
+  <text class="ex" x="14" y="-72" font-size="28" font-weight="700" fill="#e74c3c">!</text></g>`;
+// Bit als kleine Figur mit Beinen (Füße bei 0,0)
+const walkerSVG = (x, y) => `<g id="walker" style="transform:translate(${x}px,${y}px)"><g class="wb">
+  <rect class="lg l1" x="-12" y="-22" width="8" height="22" rx="3" fill="#1f5f8b"/><rect class="lg l2" x="4" y="-22" width="8" height="22" rx="3" fill="#1f5f8b"/>
+  <rect x="-20" y="-50" width="40" height="30" rx="8" fill="#2980b9"/><rect x="-14" y="-44" width="28" height="11" rx="4" fill="#1f5f8b"/>
+  <circle cx="-7" cy="-38.5" r="2.5" fill="#ffd43b"/><circle cx="0" cy="-38.5" r="2.5" fill="#ffd43b"/><circle cx="7" cy="-38.5" r="2.5" fill="#ffd43b"/>
+  <rect x="-16" y="-80" width="32" height="28" rx="8" fill="#2980b9"/><rect x="-11" y="-75" width="22" height="16" rx="5" fill="#e3eef6"/>
+  <circle cx="-2" cy="-67" r="2.6" fill="#1f2d3a"/><circle cx="7" cy="-67" r="2.6" fill="#1f2d3a"/>
+  <line x1="0" y1="-80" x2="0" y2="-89" stroke="#1f5f8b" stroke-width="3"/><circle cx="0" cy="-92" r="4" fill="#f6c343"/></g></g>`;
+
+function sceneSVG(key, wxStart) {
+  const S = SC[key];
+  let art = "";
+  if (key === "zelle") art = `
+    <rect width="640" height="280" fill="url(#stone)"/><rect y="250" width="640" height="30" fill="#2f333b"/>
+    <rect x="186" y="18" width="268" height="108" rx="8" fill="#2b2f36"/><rect x="194" y="26" width="252" height="92" fill="url(#sky)"/>
+    ${stars([[210, 38], [300, 34], [400, 44], [350, 30]])}
+    ${[216, 268, 320, 372, 424].map(x => `<rect x="${x - 2}" y="84" width="4" height="34" fill="#2b3440"/>`).join("")}
+    ${lampsSVG([216, 268, 320, 372, 424], 76, 11)}
+    ${[242, 294, 346, 398].map(x => `<rect x="${x - 3}" y="26" width="6" height="92" fill="#9aa5ad"/>`).join("")}
+    <rect x="16" y="214" width="112" height="14" rx="4" fill="#7a5a3a"/><rect x="18" y="204" width="108" height="12" rx="5" fill="#c9b98f"/>
+    <rect x="22" y="228" width="8" height="22" fill="#5a3e22"/><rect x="114" y="228" width="8" height="22" fill="#5a3e22"/>
+    <rect x="470" y="226" width="26" height="24" rx="3" fill="#6b7380"/>
+    ${sign(565, 100, "Zellentür")}
+    <rect x="526" y="116" width="78" height="134" fill="#14171c"/>
+    <g id="door"><g class="leaf" style="transform-origin:530px 120px"><rect x="530" y="120" width="70" height="130" fill="#3d4a5c"/>
+      ${[542, 556, 570, 584].map(x => `<rect x="${x - 2}" y="124" width="4" height="122" fill="#56657a"/>`).join("")}<rect x="586" y="180" width="10" height="16" rx="3" fill="#f6c343"/></g></g>`;
+  if (key === "gang") art = `
+    <rect width="640" height="280" fill="url(#plank)"/><rect width="640" height="22" fill="#4a3420"/>
+    <rect y="248" width="640" height="32" fill="#5a4128"/><path d="M0 262H640" stroke="#4a3420" stroke-width="2"/>
+    ${[140, 205, 270, 335, 400].map(x => `<rect x="${x - 1.5}" y="22" width="3" height="30" fill="#2b2f36"/><path d="M${x - 16} 56Q${x} 40 ${x + 16} 56Z" fill="#2b2f36"/>`).join("")}
+    ${lampsSVG([140, 205, 270, 335, 400], 64, 12)}
+    <path d="M400 30H500V150" stroke="#2b2f36" stroke-width="4" fill="none"/>
+    <rect x="484" y="150" width="32" height="44" rx="4" fill="#2b2f36"/>${[0, 1, 2, 3, 4].map(k => `<rect x="${488 + k * 5.5}" y="160" width="3" height="12" fill="#ffd43b"/>`).join("")}
+    ${guardSVG(300, 248)}
+    ${sign(572, 100, "Gangtür")}
+    <rect x="538" y="116" width="68" height="132" fill="#2a1c10"/>
+    <g id="door"><g class="leaf" style="transform-origin:541px 119px"><rect x="541" y="119" width="62" height="129" fill="#5a3e22"/>
+      <rect x="541" y="138" width="62" height="7" fill="#2b2f36"/><rect x="541" y="214" width="62" height="7" fill="#2b2f36"/><circle cx="592" cy="182" r="6" fill="none" stroke="#c99a12" stroke-width="3"/></g></g>`;
+  if (key === "hof") art = `
+    <rect width="640" height="280" fill="url(#sky)"/>${stars([[40, 30], [160, 18], [262, 40], [420, 22], [330, 14], [90, 66], [480, 50]])}<circle cx="600" cy="38" r="20" fill="#fdf3c4"/>
+    <rect y="140" width="640" height="66" fill="url(#brick)"/><rect y="136" width="640" height="8" fill="#4d545e"/>
+    <rect y="206" width="640" height="74" fill="#2f5d3a"/><rect x="0" y="238" width="640" height="22" rx="10" fill="#8a8f96" opacity=".55"/>
+    <ellipse id="beam" cx="120" cy="175" rx="50" ry="26" fill="#fff3b0" opacity=".18"/>
+    <rect x="34" y="150" width="12" height="62" fill="#4a3420"/><circle cx="40" cy="132" r="30" fill="#1f4d2c"/><circle cx="20" cy="150" r="20" fill="#1f4d2c"/><circle cx="62" cy="150" r="20" fill="#1f4d2c"/>
+    ${[150, 215, 280, 345, 410].map(x => `<rect x="${x - 3}" y="94" width="6" height="146" fill="#2b3440"/>`).join("")}
+    ${lampsSVG([150, 215, 280, 345, 410], 86, 13)}
+    ${guardSVG(470, 248)}
+    <rect x="514" y="96" width="112" height="144" fill="url(#brick)"/><rect x="510" y="90" width="120" height="10" fill="#4d545e"/>
+    ${sign(570, 118, "Hoftor")}
+    <rect x="530" y="138" width="80" height="102" fill="#14171c"/>
+    <g id="door"><g class="leaf" style="transform-origin:530px 138px"><rect x="530" y="138" width="80" height="102" fill="#7a5530"/>
+      ${[546, 562, 578, 594].map(x => `<path d="M${x} 140V238" stroke="#5a3e22" stroke-width="3"/>`).join("")}<rect x="530" y="160" width="80" height="6" fill="#2b2f36"/><rect x="530" y="210" width="80" height="6" fill="#2b2f36"/></g></g>`;
+  if (key === "tor") art = `
+    <rect width="640" height="280" fill="url(#sky)"/>${stars([[120, 24], [220, 40], [300, 18], [520, 30], [470, 56]])}<circle cx="600" cy="40" r="20" fill="#fdf3c4"/>
+    <rect y="108" width="640" height="172" fill="url(#castle)"/>
+    ${Array.from({length: 16}, (_, k) => `<rect x="${k * 40 + 6}" y="94" width="24" height="16" fill="#8a8070"/>`).join("")}
+    <rect x="0" y="40" width="78" height="240" fill="url(#castle)"/><path d="M-6 42L39 0L84 42Z" fill="#7a2e2e"/><rect x="18" y="84" width="42" height="40" rx="6" fill="#1b2433"/>
+    ${guardSVG(39, 124)}
+    <path id="beamT" d="M60 100L230 250L120 270Z" fill="#fff3b0" opacity=".14"/>
+    ${[340, 390, 440, 490, 540].map(x => `<rect x="${x - 2}" y="76" width="4" height="20" fill="#2b3440"/>`).join("")}
+    ${lampsSVG([340, 390, 440, 490, 540], 70, 12)}
+    ${sign(440, 132, "Haupttor")}
+    <path d="M374 268V203A66 66 0 0 1 506 203V268Z" fill="#5f574b"/><path d="M380 268V205A60 60 0 0 1 500 205V268Z" fill="#0d1220"/>
+    <rect y="266" width="640" height="14" fill="#5b5248"/>
+    <g id="door" clip-path="url(#arch)"><g class="leaf up">${[392, 410, 428, 446, 464, 482].map(x => `<rect x="${x - 2.5}" y="145" width="5" height="125" fill="#3d4a5c"/>`).join("")}
+      ${[170, 200, 230, 258].map(y => `<rect x="380" y="${y}" width="120" height="5" fill="#3d4a5c"/>`).join("")}</g></g>`;
+  if (key === "frei") art = `
+    <rect width="640" height="280" fill="url(#dawn)"/><circle cx="520" cy="150" r="42" fill="#ffe066"/>
+    <path d="M0 190Q160 140 330 190T640 180V280H0Z" fill="#6cae5e"/><path d="M0 230Q200 190 400 230T640 225V280H0Z" fill="#4e9a4a"/>
+    <rect x="40" y="126" width="120" height="70" fill="#8a8070"/>${[0, 1, 2, 3, 4, 5].map(k => `<rect x="${42 + k * 20}" y="116" width="12" height="12" fill="#8a8070"/>`).join("")}
+    <path d="M86 196V170A14 14 0 0 1 114 170V196Z" fill="#3d4a5c"/>
+    ${lampsSVG([60, 80, 100, 120, 140], 106, 6)}`;
+  return `<svg class="scene" id="scene" viewBox="0 0 640 280" role="img" aria-label="${S.title}">${DEFS}${art}
+    ${walkerSVG(wxStart, S.floorY)}
+    <rect id="alarmOv" width="640" height="280" fill="#e74c3c" opacity="0" pointer-events="none"/>
+    <g id="tcard"><rect x="160" y="112" width="320" height="56" rx="14" fill="#1f2d3a" opacity=".88"/><text x="320" y="149" text-anchor="middle" font-size="27" font-weight="700" fill="#fff">${S.title}</text></g>
+  </svg>`;
+}
+function setScene(arr) {
+  if (!$("sl0")) return;
+  arr.forEach((b, i) => { $("sl" + i).setAttribute("fill", b ? "#ffd43b" : "#4b5563"); $("gl" + i).setAttribute("opacity", b ? 1 : 0); });
+}
+// Bit läuft zu einer Stelle (Dauer passend zur Strecke)
+async function walkTo(x, y) {
+  const w = $("walker"); if (!w) return;
+  const ms = Math.max(400, Math.abs(x - wx) * 5);
+  w.classList.add("walking"); w.style.transition = `transform ${ms}ms linear, opacity .4s`;
+  w.style.transform = `translate(${x}px,${y}px)`; wx = x;
+  await wait(ms);
+  const w2 = $("walker"); if (w2) w2.classList.remove("walking");
+}
+function hideTitle(ms) { setTimeout(() => { const t = $("tcard"); if (t) t.classList.add("gone"); }, ms); }
+function susBar() {
+  const el = $("sus"); if (!el) return;
+  el.innerHTML = `Wächter Brummel: ${[0, 1, 2].map(k => `<i class="${k < sus ? "on" : ""}"></i>`).join("")} <span>${["schläft tief", "blinzelt", "ist fast wach!"][sus]}</span>`;
+}
+function roomsHTML(doneUpTo) {
+  return `<span class="rooms">${ROOMS.map((r, k) => `<span class="room${k < doneUpTo ? " ok" : ""}${k === doneUpTo ? " now" : ""}">${r.room}</span>`).join("")}</span>`;
+}
+
+/* Zahlenschloss mit Tastenfeld */
+function lockHTML() {
+  return `<div class="lockdisp">${fields.map((f, k) => `<button type="button" data-f="${k}" class="${k === sel ? "sel" : ""}" aria-label="Zahlenrad ${k + 1}: ${f || "leer"}">${f.padEnd(2, "_")}</button>`).join("")}</div>`;
+}
+function keypadHTML() {
+  return `<div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button type="button" data-d="${d}">${d}</button>`).join("")}
+    <button type="button" data-d="del" aria-label="Ziffer löschen">⌫</button><button type="button" data-d="0">0</button><button type="button" data-d="ok" class="ok">Öffnen</button></div>`;
+}
+function refreshLock() { $("panel").querySelector(".lockdisp").outerHTML = lockHTML(); bindFields(); }
+function bindFields() {
+  $("panel").querySelectorAll("[data-f]").forEach(b => b.onclick = () => { if (locked) return; sel = +b.dataset.f; if (tasks[round].key === "tor") showSignal(sel); refreshLock(); });
+}
+function bindKeypad(onOpen) {
+  bindFields();
+  $("panel").querySelectorAll("[data-d]").forEach(b => b.onclick = () => {
+    if (locked) return;
+    const d = b.dataset.d;
+    if (d === "ok") return onOpen();
+    if (d === "del") fields[sel] = fields[sel].slice(0, -1);
+    else fields[sel] = fields[sel].length < 2 ? fields[sel] + d : d;
+    refreshLock();
+  });
+}
+function showSignal(k) {
+  sig = k; setScene(code(tasks[round].ns[k]));
+  $("panel").querySelectorAll("[data-s]").forEach(b => b.classList.toggle("sel", +b.dataset.s === k));
+}
+
+/* Falscher Versuch: Alarm-Blinken, Wächter wacht kurz auf (ohne Strafe) */
+function alarm(msg) {
+  tone(false); sus++;
+  const s = $("scene"); s.classList.remove("alarm"); void s.getBoundingClientRect(); s.classList.add("alarm");
+  setTimeout(() => s.classList.remove("alarm"), 1400);
+  let extra = " Pssst! Wächter Brummel hat etwas gehört.";
+  if (sus >= 3) { sus = 0; extra = " Puh, Wächter Brummel ist wieder eingeschlafen. Glück gehabt!"; }
+  say(msg + extra); susBar();
+}
+/* Richtiger Code: Tür geht auf, Bit läuft hinaus, nächster Raum */
+async function openDoor(msg) {
+  const my = runId, S = SC[tasks[round].key];
+  locked = true; tone(true); say(msg, true);
+  $("act").innerHTML = "";
+  $("door").classList.add("open");
+  await wait(1100); if (my !== runId) return;
+  await walkTo(S.doorX, S.floorY); if (my !== runId) return;
+  const w = $("walker"); if (w) w.classList.add("away");
+  await wait(500); if (my !== runId) return;
+  $("sceneWrap").classList.add("fade");
+  await wait(450); if (my !== runId) return;
+  if (round === tasks.length - 1) return finale(my);
+  round++; next();
+}
+async function finale(my) {
+  const S = SC.frei;
+  $("sceneWrap").innerHTML = sceneSVG("frei", -40); wx = -40;
+  $("sceneWrap").classList.remove("fade");
+  const rm = $("task").querySelector(".rooms"); if (rm) rm.outerHTML = roomsHTML(4);
+  $("panel").innerHTML = `<b style="font-size:26px">Ausgebrochen!</b><div class="stars">${STAR}</div>`;
+  say("Ich bin draußen! Danke für deine Hilfe!", true);
+  hideTitle(1600);
+  await walkTo(S.standX, S.floorY); if (my !== runId) return;
+  $("walker").classList.add("hop"); confetti(); tone(true);
+  say("Ich bin frei! Danke für deine Hilfe! Der Hausmeister feiert mit einer Lichtershow auf der Burg.", true);
+  let k = 0;
+  showTimer = setInterval(() => { setScene(V.map(() => Math.random() < .5 ? 1 : 0)); if (++k > 16) { clearInterval(showTimer); setScene([1, 1, 1, 1, 1]); } }, 230);
+  $("act").innerHTML = `<button class="btn go" id="nx" type="button">Level geschafft!</button>`;
+  $("nx").onclick = () => { clearInterval(showTimer); levelDone(4); };
+}
+
+async function roundL4() {
+  const t = tasks[round], R = ROOMS[round], S = SC[t.key], my = runId;
+  showLamps = false; showWant(-1); draw();
+  const startX = round === 0 ? S.standX : -40; wx = startX;
+  $("task").innerHTML = `<h2>Level 4: Gefängnisausbruch ${roomsHTML(round)}</h2>
+    <div class="esc"><div><div class="sceneWrap" id="sceneWrap">${sceneSVG(t.key, startX)}</div><div class="sus" id="sus"></div></div>
+    <div class="panel" id="panel"></div></div>`;
+  susBar(); setScene([0, 0, 0, 0, 0]); hideTitle(1900);
+  $("act").innerHTML = `<button class="btn alt" id="tip" type="button">Tipp</button>`;
+  $("tip").onclick = () => giveHint(R.key);
+  const P = $("panel");
+
+  if (t.key === "zelle") {          // Lampen → Zahl (Binär → Dezimal)
+    fields = [""]; sel = 0; setScene(code(t.n));
+    say("Oh nein! Wächter Brummel hat mich eingesperrt. Aber der Hausmeister ist mein Freund: Mit den Lampen draußen vor dem Fenster verrät er mir die Türcodes. Leuchtende Lampe = 1, dunkle Lampe = 0. Welche Zahl ist das?");
+    P.innerHTML = `<b>Zahlenschloss der Zellentür</b><p style="margin:0;text-align:center">Schau durchs Fenster: Übersetze die Lampen in eine Zahl und tippe sie ein.</p>${lockHTML()}${keypadHTML()}`;
+    bindKeypad(() => {
+      const x = fields[0];
+      if (x === "") return say("Tippe zuerst eine Zahl ein.");
+      if (+x === t.n) return openDoor(`Klick! Die Lampen zeigen ${codeStr(t.n)}, das ist die ${t.n}. Die Zellentür ist offen!`);
+      const lit = code(t.n).reduce((a, c) => a + c, 0);
+      alarm(+x === lit ? `Das Schloss piept! Du hast die leuchtenden Lampen gezählt. Jede Lampe hat aber einen anderen Wert – nimm deine Karten zu Hilfe.`
+                       : `Das Schloss piept: ${x} ist falsch.`);
+    });
+  }
+
+  if (t.key === "gang") {           // Zahl → Schalter (Dezimal → Binär)
+    sw = [0, 0, 0, 0, 0];
+    say("Ich bin im Gang! Leise, da schläft Wächter Brummel. Unter der Tür liegt ein Zettel vom Hausmeister. Aber dieses Schloss hat keine Zahlentasten, nur fünf Schalter. Stell die Zahl im Computer-Code ein!");
+    P.innerHTML = `<div class="note">Gangtür: <b>${t.n}</b><br><small>– der Hausmeister</small></div>
+      <p style="margin:0;text-align:center">Schalter hoch = 1, Schalter runter = 0. Die Schalter steuern die Lampen im Gang.</p>
+      <div class="switches">${V.map((v, i) => `<button type="button" class="sw" data-w="${i}" aria-label="Schalter ${i + 1}" aria-pressed="false"><i></i><b>0</b></button>`).join("")}</div>
+      <button class="btn go" id="open" type="button">Öffnen</button>`;
+    P.querySelectorAll("[data-w]").forEach(b => b.onclick = () => {
+      if (locked) return;
+      const i = +b.dataset.w; sw[i] ^= 1;
+      b.classList.toggle("on", !!sw[i]); b.querySelector("b").textContent = sw[i]; b.setAttribute("aria-pressed", !!sw[i]);
+      setScene(sw);
+    });
+    $("open").onclick = () => {
+      if (locked) return;
+      const v = bitsVal(sw);
+      if (v === t.n) return openDoor(`Super! ${codeStr(t.n)} ist die ${t.n}. Die Gangtür springt auf!`);
+      alarm(`Das Schloss rattert, bleibt aber zu. Deine Schalter bedeuten ${v}, auf dem Zettel steht ${t.n}.`);
+    };
+  }
+
+  if (t.key === "hof") {            // Detektivrätsel: welche Nacht zeigt den echten Code?
+    say("Wir sind im Hof! Aber Brummel ist misstrauisch geworden. Darum hat der Hausmeister drei Nächte lang die Hoflampen angemacht – nur eine Nacht zeigt den echten Code. Finde sie!");
+    P.innerHTML = `<div class="note">Hoftor: <b>${t.n}</b><br><small>– der Hausmeister</small></div>
+      <p style="margin:0;text-align:center">In welcher Nacht zeigen die Lampen die <b>${t.n}</b>?</p>
+      <div class="nights">${t.nights.map((n, k) => `<button type="button" class="night" data-k="${k}"><span>${DAYS[k]}</span><span class="l">${code(n).map(b => `<i class="${b ? "on" : ""}"></i>`).join("")}</span></button>`).join("")}</div>`;
+    P.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
+      if (locked) return;
+      const k = +b.dataset.k, n = t.nights[k];
+      setScene(code(n));
+      if (n === t.n) return openDoor(`Richtig, Detektiv! Am ${DAYS[k]} zeigten die Lampen ${codeStr(n)}, das ist die ${n}. Das Hoftor ist offen!`);
+      b.disabled = true;
+      alarm(`Falsche Spur! Am ${DAYS[k]} bedeuten die Lampen ${n}, nicht ${t.n}.`);
+    });
+  }
+
+  if (t.key === "tor") {            // drei Signale → drei Zahlenräder
+    fields = ["", "", ""]; sel = 0;
+    say("Nur noch das Haupttor mit dem schweren Gitter! Es hat drei Zahlenräder. Der Hausmeister blinkt mit den Lampen über dem Tor drei Signale. Schalte zwischen Signal 1, 2 und 3 hin und her und knacke alle drei Zahlen!");
+    P.innerHTML = `<b>Haupttor: drei Zahlenräder</b>
+      <div class="sigs">${[0, 1, 2].map(k => `<button type="button" data-s="${k}">Signal ${k + 1}</button>`).join("")}</div>
+      ${lockHTML()}${keypadHTML()}`;
+    P.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { if (locked) return; sel = +b.dataset.s; showSignal(sel); refreshLock(); });
+    showSignal(0);
+    bindKeypad(() => {
+      if (fields.some(f => f === "")) return say("Füll zuerst alle drei Zahlenräder aus.");
+      const wrong = fields.map((f, k) => +f !== t.ns[k] ? k + 1 : 0).filter(Boolean);
+      if (!wrong.length) return openDoor("Das Gitter rasselt nach oben …");
+      alarm(wrong.length === 1 ? `Rad ${wrong[0]} stimmt noch nicht. Schau dir Signal ${wrong[0]} noch einmal an.`
+                               : `Die Räder ${wrong.join(" und ")} stimmen noch nicht.`);
+    });
+  }
+
+  // ab Raum 2: Bit kommt von links herein, erst danach geht es los
+  if (round > 0) {
+    locked = true;
+    const w = $("walker"); void w.getBoundingClientRect();
+    await walkTo(S.standX, S.floorY);
+    if (my === runId && mode === "l4") locked = false;
+  }
+}
+
+/* ===== Kopfleiste ===== */
+$("home").onclick = showStart;
+$("snd").onclick = () => { sound = !sound; $("snd").textContent = "Ton: " + (sound ? "an" : "aus"); $("snd").setAttribute("aria-pressed", sound); };
+
+showStart();
+}
+</script>
+</body>
+</html>
